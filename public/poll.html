@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ひろば投票</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">読み込み中…</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">接続中</span></div>
+    <div class="tools" id="adminBar" hidden>
+      <button type="button" id="showQr">QRコード</button>
+      <button type="button" id="copyLink">参加用リンクをコピー</button>
+      <button type="button" id="copyAdmin">講師用リンク</button>
+      <a class="button" id="csv" href="#">CSVで保存</a>
+      <button type="button" id="present">発表モード</button>
+      <a class="button" href="/">トップへ</a>
+    </div>
+  </header>
+
+  <!-- ========== 参加者の画面 ========== -->
+  <main class="voter" id="voter" hidden>
+    <section class="waiting" id="waiting">
+      <p class="big">講師が問いを出すまで、この画面のままお待ちください。</p>
+      <p class="note">問いが出ると、自動でこの画面に表示されます。</p>
+    </section>
+    <form class="ballot" id="ballot" hidden>
+      <h2 id="vQuestion"></h2>
+      <p class="hint" id="vHint"></p>
+      <div class="choices" id="vChoices"></div>
+      <button type="submit" class="primary send" id="vSend">送信する</button>
+      <p class="voted" id="vDone" hidden></p>
+      <section class="vresult" id="vResult" hidden>
+        <h3>みんなの結果</h3>
+        <div class="bars" id="vBars"></div>
+      </section>
+    </form>
+  </main>
+
+  <!-- ========== 講師の画面 ========== -->
+  <div class="presenter" id="presenter" hidden>
+    <aside class="qpanel" id="qpanel">
+      <h2>問いの一覧</h2>
+      <ol class="qlist" id="qlist"></ol>
+      <p class="note" id="qEmpty">まだ問いがありません。下から追加してください。</p>
+
+      <details class="adder" id="adder" open>
+        <summary id="adderTitle">問いを追加</summary>
+        <form id="qform">
+          <label>問い<textarea id="fText" rows="2" maxlength="200" required></textarea></label>
+          <label>選択肢（1行に1つ、2〜10個）<textarea id="fOptions" rows="5" required></textarea></label>
+          <label class="check"><input type="checkbox" id="fMulti"> 複数選択にする</label>
+          <div class="row">
+            <button type="submit" class="primary" id="fSubmit">追加</button>
+            <button type="button" id="fCancel" hidden>編集をやめる</button>
+          </div>
+          <p class="note" id="fNote" hidden>選択肢や単一／複数を変えると、この問いの票は消えます。</p>
+        </form>
+      </details>
+
+      <details class="adder">
+        <summary>まとめて追加</summary>
+        <p class="note">1行目に問い、続く行に選択肢を書きます。問いと問いの間は空行で区切ります。問いの先頭に「[複数]」と書くと複数選択になります。</p>
+        <textarea id="bulk" rows="8" placeholder="自校の先生方は、どの段階が多いですか&#10;観察&#10;使用&#10;利用&#10;活用&#10;&#10;[複数] 自校で整っているものは&#10;否定されない安心感&#10;気軽に聞ける同僚"></textarea>
+        <button type="button" id="bulkAdd">まとめて追加</button>
+      </details>
+    </aside>
+
+    <main class="screen" id="screen">
+      <div class="screen-empty" id="sEmpty">
+        <p class="big">参加者の画面は待機中です。</p>
+        <p class="note">左の一覧で「表示」を押すと、その問いが参加者全員の画面に出ます。</p>
+        <img class="qrbig" id="sQrBig" alt="参加用QRコード">
+        <p class="qrurl" id="sUrlBig"></p>
+      </div>
+      <section id="sBody" hidden>
+        <div class="screen-head">
+          <h2 id="sQuestion"></h2>
+          <figure class="qrmini">
+            <img id="sQr" alt="参加用QRコード">
+            <figcaption id="sUrl"></figcaption>
+          </figure>
+        </div>
+        <p class="screen-meta"><span id="sKind"></span><span id="sCount"></span><span id="sState"></span></p>
+        <div class="bars" id="sBars"></div>
+        <div class="controls">
+          <button type="button" id="cPrev">← 前の問い</button>
+          <button type="button" id="cClose"></button>
+          <button type="button" id="cReveal"></button>
+          <button type="button" id="cReset">この問いの票をリセット</button>
+          <button type="button" id="cWait">待機画面に戻す</button>
+          <button type="button" id="cNext">次の問い →</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal" id="qrModal" hidden>
+    <div class="qrbox" role="dialog" aria-label="参加用QRコード">
+      <p class="qrtitle" id="qrTitle"></p>
+      <img id="qrImg" alt="参加用QRコード">
+      <p class="qrurl" id="qrUrl"></p>
+      <button type="button" id="qrClose">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    const pollId = location.pathname.split("/")[2];
+    const $ = (id) => document.getElementById(id);
+    const joinUrl = `${location.origin}/v/${pollId}`;
+    const qrSrc = `/api/polls/${pollId}/qr.svg`;
+
+    const store = {
+      get(k, d = "") { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+      set(k, v) { try { localStorage.setItem(k, v); } catch { /* 無視 */ } },
+    };
+    let cid = store.get("cid");
+    if (!cid) { cid = crypto.randomUUID(); store.set("cid", cid); }
+    // 講師用リンク（#admin=鍵）で開いたら、このブラウザも講師にする
+    const hashKey = new URLSearchParams(location.hash.slice(1)).get("admin");
+    if (hashKey) {
+      store.set("admin:" + pollId, hashKey);
+      history.replaceState(null, "", location.pathname);
+    }
+    const adminKey = store.get("admin:" + pollId);
+
+    let state = null;       // サーバーから届いた最新の状態
+    let participants = 0;
+    let selected = new Set(); // 参加者が今選んでいる選択肢
+    let shownQid = null;      // 参加者の画面に出している問い
+    let editing = null;       // 講師が編集中の問いのID
+    let ws = null;
+    let retry = 0;
+
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    function setStatus(on, text) {
+      $("dot").classList.toggle("on", on);
+      $("statusText").textContent = text;
+      $("vSend").disabled = !on;
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); return true; }
+      toast("接続が切れています。再接続をお待ちください。");
+      return false;
+    }
+
+    // ---------- 棒グラフ（講師・参加者共通） ----------
+    function renderBars(root, q, tally, opts = {}) {
+      const counts = tally ? tally.counts : q.options.map(() => 0);
+      const voters = tally ? tally.voters : 0;
+      const max = Math.max(1, ...counts);
+      const rows = q.options.map((label, i) => {
+        const pct = voters ? Math.round((counts[i] / voters) * 100) : 0;
+        const row = document.createElement("div");
+        row.className = "bar" + (opts.mine && opts.mine.includes(i) ? " mine" : "");
+        const name = document.createElement("div");
+        name.className = "bar-label";
+        name.textContent = label;
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        const fill = document.createElement("div");
+        fill.className = "bar-fill";
+        fill.style.width = `${(counts[i] / max) * 100}%`;
+        track.append(fill);
+        const num = document.createElement("div");
+        num.className = "bar-num";
+        num.innerHTML = `<b>${counts[i]}</b><span>${pct}%</span>`;
+        row.append(name, track, num);
+        return row;
+      });
+      root.replaceChildren(...rows);
+    }
+
+    // ---------- 参加者の画面 ----------
+    function renderVoter() {
+      const q = state.question;
+      $("waiting").hidden = Boolean(q);
+      $("ballot").hidden = !q;
+      if (!q) { shownQid = null; return; }
+
+      // 問いが替わったら、選択を自分の票（なければ空）に戻す
+      if (shownQid !== q.id) {
+        shownQid = q.id;
+        selected = new Set(state.myVote || []);
+        window.scrollTo({ top: 0 });
+      }
+      $("vQuestion").textContent = q.text;
+      $("vHint").textContent = q.closed
+        ? "この問いの投票は締め切られました。"
+        : (q.multi ? "当てはまるものをすべて選んでください。" : "1つ選んでください。");
+
+      const buttons = q.options.map((label, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "choice" + (q.multi ? " multi" : "");
+        b.setAttribute("aria-pressed", String(selected.has(i)));
+        b.disabled = q.closed;
+        const mark = document.createElement("span");
+        mark.className = "mark";
+        const text = document.createElement("span");
+        text.textContent = label;
+        b.append(mark, text);
+        b.addEventListener("click", () => {
+          if (q.multi) { selected.has(i) ? selected.delete(i) : selected.add(i); }
+          else { selected = new Set([i]); }
+          renderVoter();
+        });
+        return b;
+      });
+      $("vChoices").replaceChildren(...buttons);
+
+      $("vSend").hidden = q.closed;
+      const mine = state.myVote;
+      const same = mine && mine.length === selected.size && mine.every((i) => selected.has(i));
+      $("vSend").textContent = mine ? (same ? "送信済み" : "選び直して送信する") : "送信する";
+      $("vSend").classList.toggle("primary", !same);
+      $("vDone").hidden = !mine;
+      $("vDone").textContent = q.closed
+        ? "あなたの回答は届いています。"
+        : "回答が届きました。締め切りまでは選び直せます。";
+
+      $("vResult").hidden = !state.tally;
+      if (state.tally) renderBars($("vBars"), q, state.tally, { mine: mine || [] });
+    }
+
+    $("ballot").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = state && state.question;
+      if (!q || q.closed) return;
+      if (!selected.size) { toast("選択肢を選んでください"); return; }
+      send({ type: "vote", qid: q.id, choices: [...selected] });
+    });
+
+    // ---------- 講師の画面 ----------
+    function currentQ() {
+      return state.questions.find((q) => q.id === state.current) || null;
+    }
+
+    function renderQuestionList() {
+      const items = state.questions.map((q, i) => {
+        const li = document.createElement("li");
+        li.className = "qitem" + (q.id === state.current ? " live" : "");
+        const head = document.createElement("div");
+        head.className = "qhead";
+        const t = document.createElement("span");
+        t.className = "qtext";
+        t.textContent = `${i + 1}. ${q.text}`;
+        const meta = document.createElement("span");
+        meta.className = "qmeta";
+        const tl = state.tallies[q.id];
+        meta.textContent = `${q.multi ? "複数" : "単一"}・${q.options.length}択・回答${tl ? tl.voters : 0}人` +
+          (q.closed ? "・締切" : "") + (q.revealed ? "・結果公開" : "");
+        head.append(t, meta);
+
+        const ops = document.createElement("div");
+        ops.className = "qops";
+        const btn = (label, fn, cls = "") => {
+          const b = document.createElement("button");
+          b.type = "button"; b.textContent = label; if (cls) b.className = cls;
+          b.addEventListener("click", fn);
+          ops.append(b);
+          return b;
+        };
+        if (q.id === state.current) btn("表示中", () => {}, "primary").disabled = true;
+        else btn("表示", () => send({ type: "show", id: q.id }), "primary");
+        btn("編集", () => startEdit(q));
+        btn("↑", () => send({ type: "moveQuestion", id: q.id, dir: -1 })).disabled = i === 0;
+        btn("↓", () => send({ type: "moveQuestion", id: q.id, dir: 1 })).disabled = i === state.questions.length - 1;
+        btn("削除", () => {
+          if (confirm(`「${q.text}」を削除しますか。この問いの票も消えます。`)) send({ type: "deleteQuestion", id: q.id });
+        }, "danger");
+        li.append(head, ops);
+        return li;
+      });
+      $("qlist").replaceChildren(...items);
+      $("qEmpty").hidden = state.questions.length > 0;
+    }
+
+    function renderScreen() {
+      const q = currentQ();
+      $("sEmpty").hidden = Boolean(q);
+      $("sBody").hidden = !q;
+      if (!q) return;
+      const idx = state.questions.findIndex((x) => x.id === q.id);
+      const tally = state.tallies[q.id];
+      $("sQuestion").textContent = q.text;
+      $("sKind").textContent = q.multi ? "複数選択（割合は回答者数に対する%）" : "単一選択";
+      $("sCount").textContent = `回答 ${tally ? tally.voters : 0}人 ／ 参加中 ${participants}人`;
+      $("sState").textContent = q.closed ? "締め切りました" : "受付中";
+      $("sState").className = q.closed ? "closed" : "open";
+      renderBars($("sBars"), q, tally);
+      $("cClose").textContent = q.closed ? "投票を再開する" : "投票を締め切る";
+      $("cReveal").textContent = q.revealed ? "参加者の画面から結果を隠す" : "参加者の画面にも結果を出す";
+      $("cPrev").disabled = idx <= 0;
+      $("cNext").disabled = idx >= state.questions.length - 1;
+    }
+
+    function renderPresenter() {
+      renderQuestionList();
+      renderScreen();
+    }
+
+    // 講師の操作
+    $("cPrev").addEventListener("click", () => {
+      const i = state.questions.findIndex((x) => x.id === state.current);
+      if (i > 0) send({ type: "show", id: state.questions[i - 1].id });
+    });
+    $("cNext").addEventListener("click", () => {
+      const i = state.questions.findIndex((x) => x.id === state.current);
+      if (i >= 0 && i < state.questions.length - 1) send({ type: "show", id: state.questions[i + 1].id });
+    });
+    $("cWait").addEventListener("click", () => send({ type: "show", id: "" }));
+    $("cClose").addEventListener("click", () => {
+      const q = currentQ(); if (q) send({ type: "setClosed", id: q.id, value: !q.closed });
+    });
+    $("cReveal").addEventListener("click", () => {
+      const q = currentQ(); if (q) send({ type: "setRevealed", id: q.id, value: !q.revealed });
+    });
+    $("cReset").addEventListener("click", () => {
+      const q = currentQ();
+      if (q && confirm("この問いの票をすべて消して、受付中に戻しますか。")) send({ type: "resetVotes", id: q.id });
+    });
+
+    // 問いの追加・編集
+    function parseOptions(text) {
+      return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    }
+    function startEdit(q) {
+      editing = q.id;
+      $("fText").value = q.text;
+      $("fOptions").value = q.options.join("\n");
+      $("fMulti").checked = q.multi;
+      $("adderTitle").textContent = "問いを編集";
+      $("fSubmit").textContent = "保存";
+      $("fCancel").hidden = false;
+      $("fNote").hidden = false;
+      $("adder").open = true;
+      $("fText").focus();
+    }
+    function resetForm() {
+      editing = null;
+      $("qform").reset();
+      $("adderTitle").textContent = "問いを追加";
+      $("fSubmit").textContent = "追加";
+      $("fCancel").hidden = true;
+      $("fNote").hidden = true;
+    }
+    $("fCancel").addEventListener("click", resetForm);
+    $("qform").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const options = parseOptions($("fOptions").value);
+      if (options.length < 2 || options.length > 10) { toast("選択肢は2〜10個にしてください"); return; }
+      const payload = { text: $("fText").value.trim(), options, multi: $("fMulti").checked };
+      const ok = editing
+        ? send({ type: "updateQuestion", id: editing, ...payload })
+        : send({ type: "addQuestion", ...payload });
+      if (ok) resetForm();
+    });
+    $("bulkAdd").addEventListener("click", () => {
+      const blocks = $("bulk").value.split(/\n\s*\n/).map(parseOptions).filter((b) => b.length);
+      const items = [];
+      for (const b of blocks) {
+        let text = b[0];
+        const multi = /^\[複数\]/.test(text);
+        text = text.replace(/^\[複数\]\s*/, "");
+        const options = b.slice(1);
+        if (options.length < 2 || options.length > 10) {
+          toast(`「${text}」の選択肢が${options.length}個です。2〜10個にしてください`);
+          return;
+        }
+        items.push({ text, options, multi });
+      }
+      if (!items.length) { toast("問いが見つかりません"); return; }
+      for (const it of items) send({ type: "addQuestion", ...it });
+      $("bulk").value = "";
+      toast(`${items.length}問を追加しました`);
+    });
+
+    // 発表モード：一覧を隠してグラフを大きく
+    function togglePresent(force) {
+      const on = document.body.classList.toggle("presenting", force);
+      $("present").textContent = on ? "発表モードを終える" : "発表モード";
+    }
+    $("present").addEventListener("click", () => togglePresent());
+    document.addEventListener("keydown", (e) => {
+      if (!state || !state.isAdmin) return;
+      if (e.target.closest("input, textarea")) return;
+      if (e.key === "f" || e.key === "F") togglePresent();
+      if (e.key === "ArrowRight") $("cNext").click();
+      if (e.key === "ArrowLeft") $("cPrev").click();
+      if (e.key === "Escape") { closeQr(); togglePresent(false); }
+    });
+
+    // QRコード
+    function closeQr() { $("qrModal").hidden = true; }
+    $("showQr").addEventListener("click", () => {
+      $("qrImg").src = qrSrc;
+      $("qrUrl").textContent = joinUrl;
+      $("qrTitle").textContent = state ? state.poll.title : "";
+      $("qrModal").hidden = false;
+    });
+    $("qrClose").addEventListener("click", closeQr);
+    $("qrModal").addEventListener("click", (e) => { if (e.target === $("qrModal")) closeQr(); });
+    $("copyAdmin").addEventListener("click", async () => {
+      const url = `${joinUrl}#admin=${adminKey}`;
+      const note = "講師用リンクです。別のPCで開くと、そのPCでも講師として操作できます。参加者には配らないでください。";
+      try { await navigator.clipboard.writeText(url); toast("講師用リンクをコピーしました（参加者には配らないでください）"); }
+      catch { prompt(note, url); }
+    });
+    $("copyLink").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(joinUrl); toast("参加用リンクをコピーしました"); }
+      catch { prompt("このリンクを参加者に配ってください", joinUrl); }
+    });
+
+    // ---------- 接続 ----------
+    function render() {
+      if (!state) return;
+      document.title = `${state.poll.title} - ひろば投票`;
+      $("title").textContent = state.poll.title;
+      $("adminBar").hidden = !state.isAdmin;
+      $("voter").hidden = state.isAdmin;
+      $("presenter").hidden = !state.isAdmin;
+      if (state.isAdmin) renderPresenter(); else renderVoter();
+    }
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const q = new URLSearchParams({ cid, key: adminKey });
+      ws = new WebSocket(`${proto}//${location.host}/api/polls/${pollId}/ws?${q}`);
+      let opened = false;
+
+      ws.addEventListener("open", () => { opened = true; retry = 0; setStatus(true, "接続中"); });
+      ws.addEventListener("message", (e) => {
+        const msg = JSON.parse(e.data);
+        switch (msg.type) {
+          case "state":
+            state = msg;
+            render();
+            break;
+          case "voted":
+            if (state && !state.isAdmin && state.question && state.question.id === msg.qid) {
+              state.myVote = msg.myVote;
+              renderVoter();
+              toast("送信しました");
+            }
+            break;
+          case "tally":
+            if (!state) break;
+            if (state.isAdmin) { state.tallies[msg.tally.qid] = msg.tally; renderPresenter(); }
+            else if (state.question && state.question.id === msg.tally.qid && state.question.revealed) {
+              state.tally = msg.tally; renderVoter();
+            }
+            break;
+          case "count":
+            participants = msg.n;
+            if (state && state.isAdmin) renderScreen();
+            break;
+          case "error":
+            toast(msg.message);
+            break;
+        }
+      });
+      ws.addEventListener("close", async () => {
+        setStatus(false, "再接続中…");
+        if (!opened && retry >= 1) {
+          const res = await fetch(`/api/polls/${pollId}/export.csv`, { method: "HEAD" }).catch(() => null);
+          if (res && res.status === 404) return showNotFound();
+        }
+        const wait = Math.min(1000 * 2 ** retry, 15000);
+        retry++;
+        setTimeout(connect, wait);
+      });
+    }
+
+    function showNotFound() {
+      document.body.innerHTML = `<div class="notfound"><h1>投票が見つかりません</h1>
+        <p>リンクが間違っているか、保存期間（30日）が過ぎて削除された可能性があります。</p>
+        <p><a href="/">トップへ戻る</a></p></div>`;
+    }
+
+    $("csv").href = `/api/polls/${pollId}/export.csv`;
+    $("sQr").src = qrSrc;
+    $("sQrBig").src = qrSrc;
+    $("sUrl").textContent = joinUrl.replace(/^https?:\/\//, "");
+    $("sUrlBig").textContent = joinUrl;
+    setStatus(false, "接続中…");
+    connect();
+  </script>
+</body>
+</html>

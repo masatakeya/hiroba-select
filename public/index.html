@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ひろば投票</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="home">
+    <h1>ひろば投票</h1>
+    <p class="lead">授業や研修で、選択肢から選んでもらい、その場で集計を映すための投票アプリです。ログインは不要です。</p>
+
+    <section class="card">
+      <h2>投票の部屋を作る</h2>
+      <form id="create" class="row">
+        <input type="text" id="title" maxlength="80" placeholder="部屋の名前（例：11/7 管理職研修）" required>
+        <button class="primary" type="submit">作成</button>
+      </form>
+    </section>
+
+    <section class="card" id="recentCard" hidden>
+      <h2>このブラウザで作った部屋</h2>
+      <ul class="recent" id="recent"></ul>
+    </section>
+
+    <section class="card">
+      <h2>使い方</h2>
+      <ol class="howto">
+        <li>部屋を作り、問いと選択肢を登録します（当日より前に済ませておけます）。</li>
+        <li>QRコードをスクリーンに映し、参加者に読み取ってもらいます。1つの部屋のQRコードで、すべての問いに答えられます。</li>
+        <li>講師が問いの「表示」を押すと、参加者全員の画面がその問いに切り替わります。</li>
+        <li>集計は講師の画面にリアルタイムで出ます。参加者の画面に結果を出すかどうかは、講師が問いごとに決めます。</li>
+        <li>終わったら「CSVで保存」で記録を残せます。</li>
+      </ol>
+      <p class="note">部屋は作成から30日後に自動で削除されます。部屋を作ったブラウザだけが講師として扱われます。</p>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("create");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector("button");
+      btn.disabled = true;
+      try {
+        const title = document.getElementById("title").value.trim();
+        const res = await fetch("/api/polls", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        if (!res.ok) throw new Error(res.status);
+        const { id, adminKey } = await res.json();
+        try {
+          localStorage.setItem("admin:" + id, adminKey);
+          const list = JSON.parse(localStorage.getItem("myPolls") || "[]");
+          list.unshift({ id, title: title || "無題の投票", createdAt: Date.now() });
+          localStorage.setItem("myPolls", JSON.stringify(list.slice(0, 30)));
+        } catch { /* 保存できない環境では講師機能なしで続行 */ }
+        location.href = "/v/" + id;
+      } catch (err) {
+        alert("部屋を作成できませんでした。時間をおいて再度お試しください。");
+        btn.disabled = false;
+      }
+    });
+
+    // このブラウザで作った部屋（30日以内）
+    try {
+      const limit = Date.now() - 30 * 86400000;
+      const list = JSON.parse(localStorage.getItem("myPolls") || "[]").filter((b) => b.createdAt > limit);
+      if (list.length) {
+        const ul = document.getElementById("recent");
+        for (const b of list) {
+          const li = document.createElement("li");
+          const a = document.createElement("a");
+          a.href = "/v/" + b.id;
+          a.textContent = b.title;
+          const d = document.createElement("span");
+          d.className = "date";
+          d.textContent = new Date(b.createdAt).toLocaleDateString("ja-JP");
+          li.append(a, d);
+          ul.append(li);
+        }
+        document.getElementById("recentCard").hidden = false;
+      }
+    } catch { /* 無視 */ }
+  </script>
+</body>
+</html>
