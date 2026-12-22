@@ -15,6 +15,7 @@
       <button type="button" id="copyLink">参加用リンクをコピー</button>
       <button type="button" id="copyAdmin">講師用リンク</button>
       <a class="button" id="csv" href="#">CSVで保存</a>
+      <button type="button" id="duplicate">部屋を複製</button>
       <button type="button" id="present">発表モード</button>
       <a class="button" href="/">トップへ</a>
     </div>
@@ -108,6 +109,7 @@
     </div>
   </div>
 
+  <script src="/rooms.js"></script>
   <script>
     const pollId = location.pathname.split("/")[2];
     const $ = (id) => document.getElementById(id);
@@ -422,6 +424,10 @@
     $("copyLink").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(joinUrl); toast("参加用リンクをコピーしました"); }
       catch { prompt("このリンクを参加者に配ってください", joinUrl); }
+    });
+
+    $("duplicate").addEventListener("click", () => {
+      if (state) duplicateRoom(pollId, state.poll.title, adminKey, $("duplicate"));
     });
 
     // ---------- 接続 ----------
