@@ -45,7 +45,9 @@ input[type=text]:focus, textarea:focus { outline: 2px solid var(--accent); outli
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; }
 .recent { list-style: none; padding: 0; margin: 0; }
-.recent li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.recent li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.recent a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.recent button { font-size: 0.85em; padding: 0.3em 0.7em; white-space: nowrap; }
 .recent li:first-child { border-top: none; }
 .recent .date { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
 .howto { padding-left: 1.3em; margin: 0; }

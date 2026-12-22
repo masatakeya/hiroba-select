@@ -40,15 +40,26 @@ export class Poll extends DurableObject {
   }
 
   // Workerから呼ばれる（RPC）
-  async init(title, adminKey) {
+  async init(title, adminKey, questions = []) {
     if (this.getMeta("createdAt")) return false;
     const now = Date.now();
     this.setMeta("title", title);
     this.setMeta("adminKey", adminKey);
     this.setMeta("createdAt", now);
     this.setMeta("current", "");
+    questions.forEach((q, i) => this.insertQuestion(q, i + 1));
     await this.ctx.storage.setAlarm(now + RETENTION_DAYS * 86400000);
     return true;
+  }
+
+  // Workerから呼ばれる（RPC）。複製用に、票や締切・公開の状態を除いた問いを返す
+  questionsForCopy(key) {
+    if (!this.getMeta("createdAt")) return { status: 404 };
+    if (key !== this.getMeta("adminKey")) return { status: 403 };
+    return {
+      status: 200,
+      questions: this.listQuestions().map(({ text, options, multi }) => ({ text, options, multi })),
+    };
   }
 
   info() {
@@ -67,6 +78,12 @@ export class Poll extends DurableObject {
 
   listQuestions() {
     return this.sql.exec("SELECT * FROM questions ORDER BY position").toArray().map((r) => this.row2q(r));
+  }
+
+  insertQuestion({ text, options, multi }, position) {
+    const id = "q" + crypto.randomUUID().slice(0, 8);
+    this.sql.exec("INSERT INTO questions (id, text, multi, options, position) VALUES (?, ?, ?, ?, ?)",
+      id, text, multi ? 1 : 0, JSON.stringify(options), position);
   }
 
   getQuestion(id) {
@@ -220,9 +237,7 @@ export class Poll extends DurableObject {
       if (c.error) return error(c.error);
       const n = this.sql.exec("SELECT COUNT(*) AS n, COALESCE(MAX(position), 0) AS maxPos FROM questions").one();
       if (n.n >= MAX_QUESTIONS) return error(`問いは${MAX_QUESTIONS}までです`);
-      const id = "q" + crypto.randomUUID().slice(0, 8);
-      this.sql.exec("INSERT INTO questions (id, text, multi, options, position) VALUES (?, ?, ?, ?, ?)",
-        id, c.text, c.multi, JSON.stringify(c.options), n.maxPos + 1);
+      this.insertQuestion(c, n.maxPos + 1);
       return this.broadcastState();
     }
 

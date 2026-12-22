@@ -32,11 +32,13 @@
         <li>講師が問いの「表示」を押すと、参加者全員の画面がその問いに切り替わります。</li>
         <li>集計は講師の画面にリアルタイムで出ます。参加者の画面に結果を出すかどうかは、講師が問いごとに決めます。</li>
         <li>終わったら「CSVで保存」で記録を残せます。</li>
+        <li>同じ問いを別の回でも使うときは「複製」を押します。問いだけを引き継いだ、票のない新しい部屋ができます。</li>
       </ol>
       <p class="note">部屋は作成から30日後に自動で削除されます。部屋を作ったブラウザだけが講師として扱われます。</p>
     </section>
   </main>
 
+  <script src="/rooms.js"></script>
   <script>
     const form = document.getElementById("create");
     form.addEventListener("submit", async (e) => {
@@ -51,14 +53,9 @@
           body: JSON.stringify({ title }),
         });
         if (!res.ok) throw new Error(res.status);
-        const { id, adminKey } = await res.json();
-        try {
-          localStorage.setItem("admin:" + id, adminKey);
-          const list = JSON.parse(localStorage.getItem("myPolls") || "[]");
-          list.unshift({ id, title: title || "無題の投票", createdAt: Date.now() });
-          localStorage.setItem("myPolls", JSON.stringify(list.slice(0, 30)));
-        } catch { /* 保存できない環境では講師機能なしで続行 */ }
-        location.href = "/v/" + id;
+        const room = await res.json();
+        rememberRoom(room);
+        location.href = "/v/" + room.id;
       } catch (err) {
         alert("部屋を作成できませんでした。時間をおいて再度お試しください。");
         btn.disabled = false;
@@ -80,6 +77,15 @@
           d.className = "date";
           d.textContent = new Date(b.createdAt).toLocaleDateString("ja-JP");
           li.append(a, d);
+          const key = localStorage.getItem("admin:" + b.id);
+          if (key) {
+            const dup = document.createElement("button");
+            dup.type = "button";
+            dup.textContent = "複製";
+            dup.setAttribute("aria-label", `「${b.title}」を複製`);
+            dup.addEventListener("click", () => duplicateRoom(b.id, b.title, key, dup));
+            li.append(dup);
+          }
           ul.append(li);
         }
         document.getElementById("recentCard").hidden = false;
