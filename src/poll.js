@@ -19,6 +19,11 @@ export class Poll extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.createTables();
+    this.tallyTimer = null;
+  }
+
+  createTables() {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY, text TEXT NOT NULL, multi INTEGER NOT NULL DEFAULT 0,
@@ -27,7 +32,6 @@ export class Poll extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS votes (
       qid TEXT NOT NULL, cid TEXT NOT NULL, choices TEXT NOT NULL, updated_at INTEGER,
       PRIMARY KEY (qid, cid))`);
-    this.tallyTimer = null;
   }
 
   getMeta(key) {
@@ -62,6 +66,27 @@ export class Poll extends DurableObject {
       hideTally: Boolean(this.getMeta("hideTally")),
       questions: this.listQuestions().map(({ text, options, multi }) => ({ text, options, multi })),
     };
+  }
+
+  // Workerから呼ばれる（RPC）。講師の鍵が合っていれば部屋を削除する
+  async deleteByAdmin(key) {
+    if (!this.getMeta("createdAt")) return 404;
+    if (key !== this.getMeta("adminKey")) return 403;
+    await this.destroy("deleted");
+    return 204;
+  }
+
+  // 部屋のデータをすべて消す。つながっている画面には reason を知らせて切断する。
+  // 消したあとも同じオブジェクトが呼ばれることがあるので、空の表を作り直して
+  // 「投票が見つかりません」（404）を返せる状態にしておく
+  async destroy(reason) {
+    const msg = JSON.stringify({ type: "pollDeleted", reason });
+    for (const ws of this.ctx.getWebSockets()) {
+      try { ws.send(msg); ws.close(1000, reason); } catch { /* 無視 */ }
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.createTables();
   }
 
   info() {
@@ -212,6 +237,7 @@ export class Poll extends DurableObject {
   async webSocketMessage(ws, raw) {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!this.getMeta("createdAt")) return; // 削除と行き違いで届いた操作は捨てる
     const { cid, isAdmin } = ws.deserializeAttachment();
     const error = (message) => ws.send(JSON.stringify({ type: "error", message }));
 
@@ -349,9 +375,6 @@ export class Poll extends DurableObject {
 
   // 保存期間が過ぎたらすべて削除
   async alarm() {
-    for (const ws of this.ctx.getWebSockets()) {
-      try { ws.close(1000, "expired"); } catch { /* 無視 */ }
-    }
-    await this.ctx.storage.deleteAll();
+    await this.destroy("expired");
   }
 }

@@ -45,6 +45,13 @@ export default {
       return createPoll(env, cleanTitle(body), source);
     }
 
+    // 部屋を削除する（講師の鍵が必要）
+    m = url.pathname.match(/^\/api\/polls\/([a-z0-9]{6,20})$/);
+    if (m && request.method === "DELETE") {
+      const status = await pollStub(env, m[1]).deleteByAdmin(request.headers.get("X-Admin-Key"));
+      return new Response(null, { status });
+    }
+
     // 参加用リンクのQRコード（SVG）
     m = url.pathname.match(/^\/api\/polls\/([a-z0-9]{6,20})\/qr\.svg$/);
     if (m) {

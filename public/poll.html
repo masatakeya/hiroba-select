@@ -16,6 +16,7 @@
       <button type="button" id="copyAdmin">講師用リンク</button>
       <a class="button" id="csv" href="#">CSVで保存</a>
       <button type="button" id="duplicate">部屋を複製</button>
+      <button type="button" class="danger" id="deleteRoom">部屋を削除</button>
       <button type="button" id="present">発表モード</button>
       <a class="button" href="/">トップへ</a>
     </div>
@@ -139,6 +140,7 @@
     let editing = null;       // 講師が編集中の問いのID
     let ws = null;
     let retry = 0;
+    let gone = false;         // 部屋が削除されたら再接続しない
 
     function toast(msg) {
       const t = $("toast");
@@ -447,6 +449,10 @@
       if (state) duplicateRoom(pollId, state.poll.title, adminKey, $("duplicate"));
     });
 
+    $("deleteRoom").addEventListener("click", () => {
+      if (state) deleteRoom(pollId, state.poll.title, adminKey, $("deleteRoom"));
+    });
+
     // ---------- 接続 ----------
     function render() {
       if (!state) return;
@@ -490,12 +496,16 @@
             participants = msg.n;
             if (state && state.isAdmin) renderScreen();
             break;
+          case "pollDeleted":
+            showNotFound(msg.reason);
+            break;
           case "error":
             toast(msg.message);
             break;
         }
       });
       ws.addEventListener("close", async () => {
+        if (gone) return;
         setStatus(false, "再接続中…");
         if (!opened && retry >= 1) {
           const res = await fetch(`/api/polls/${pollId}/export.csv`, { method: "HEAD" }).catch(() => null);
@@ -507,9 +517,15 @@
       });
     }
 
-    function showNotFound() {
-      document.body.innerHTML = `<div class="notfound"><h1>投票が見つかりません</h1>
-        <p>リンクが間違っているか、保存期間（30日）が過ぎて削除された可能性があります。</p>
+    function showNotFound(reason) {
+      gone = true;
+      state = null; // キー操作を止める
+      forgetRoom(pollId);
+      const [heading, text] = reason === "deleted"
+        ? ["この部屋は削除されました", "講師が部屋を削除したため、問いと結果はもう見られません。"]
+        : ["投票が見つかりません", "リンクが間違っているか、部屋が削除された可能性があります（保存期間は30日です）。"];
+      document.body.innerHTML = `<div class="notfound"><h1>${heading}</h1>
+        <p>${text}</p>
         <p><a href="/">トップへ戻る</a></p></div>`;
     }
 

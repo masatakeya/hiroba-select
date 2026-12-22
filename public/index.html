@@ -34,7 +34,7 @@
         <li>終わったら「CSVで保存」で記録を残せます。</li>
         <li>同じ問いを別の回でも使うときは「複製」を押します。問いだけを引き継いだ、票のない新しい部屋ができます。</li>
       </ol>
-      <p class="note">部屋は作成から30日後に自動で削除されます。部屋を作ったブラウザだけが講師として扱われます。</p>
+      <p class="note">部屋は作成から30日後に自動で削除されます。講師は、それより前でもいつでも削除できます。部屋を作ったブラウザだけが講師として扱われます。</p>
     </section>
   </main>
 
@@ -84,7 +84,13 @@
             dup.textContent = "複製";
             dup.setAttribute("aria-label", `「${b.title}」を複製`);
             dup.addEventListener("click", () => duplicateRoom(b.id, b.title, key, dup));
-            li.append(dup);
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "danger";
+            del.textContent = "削除";
+            del.setAttribute("aria-label", `「${b.title}」を削除`);
+            del.addEventListener("click", () => deleteRoom(b.id, b.title, key, del));
+            li.append(dup, del);
           }
           ul.append(li);
         }
