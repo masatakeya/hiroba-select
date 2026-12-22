@@ -54,6 +54,12 @@ npm run deploy
 1. Cloudflareダッシュボードの「Workers & Pages」から新しいWorkerを作成し、このリポジトリを接続する（画面の文言は時期によって変わることがあります）
 2. ビルドコマンドは空欄、デプロイコマンドは `npx wrangler deploy` にする
 
+mainを更新しても反映されないときは、Cloudflareの「設定」→「ビルド」を開きます。「Git アカウントから切断されています」と出ていたら、次の順に直します。
+
+1. GitHubの [アプリ一覧](https://github.com/settings/installations) で「Cloudflare Workers and Pages」の「Configure」を開き、「Repository access」にこのリポジトリを追加して保存する
+2. Cloudflareの画面を再読み込みする。表示が消えなければ「接続を解除」して、同じリポジトリをつなぎ直す（公開中のアプリと部屋のデータは消えない）
+3. 切れていた間の更新は自動では公開されないことがあるので、mainをもう一度更新する
+
 ## 取り違えやすいところ
 
 - **ひろばボードとは別のアプリで、URLも別です。** 研修で両方使うときは、スライドごとにどちらのQRコードかを大きく書いておくと、前のタブに入力してしまう人を減らせます。
