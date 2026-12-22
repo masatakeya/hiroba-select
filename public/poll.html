@@ -44,6 +44,7 @@
   <div class="presenter" id="presenter" hidden>
     <aside class="qpanel" id="qpanel">
       <h2>問いの一覧</h2>
+      <label class="check hide-tally"><input type="checkbox" id="hideTally"> 投票中は集計を隠す（講師の画面）</label>
       <ol class="qlist" id="qlist"></ol>
       <p class="note" id="qEmpty">まだ問いがありません。下から追加してください。</p>
 
@@ -89,6 +90,7 @@
         <div class="controls">
           <button type="button" id="cPrev">← 前の問い</button>
           <button type="button" id="cClose"></button>
+          <button type="button" id="cTally" hidden></button>
           <button type="button" id="cReveal"></button>
           <button type="button" id="cReset">この問いの票をリセット</button>
           <button type="button" id="cWait">待機画面に戻す</button>
@@ -163,6 +165,7 @@
       const counts = tally ? tally.counts : q.options.map(() => 0);
       const voters = tally ? tally.voters : 0;
       const max = Math.max(1, ...counts);
+      root.classList.toggle("blind", Boolean(opts.blind));
       const rows = q.options.map((label, i) => {
         const pct = voters ? Math.round((counts[i] / voters) * 100) : 0;
         const row = document.createElement("div");
@@ -170,6 +173,7 @@
         const name = document.createElement("div");
         name.className = "bar-label";
         name.textContent = label;
+        if (opts.blind) { row.append(name); return row; } // 集計を隠すときは選択肢だけ
         const track = document.createElement("div");
         track.className = "bar-track";
         const fill = document.createElement("div");
@@ -302,7 +306,11 @@
       $("sCount").textContent = `回答 ${tally ? tally.voters : 0}人 ／ 参加中 ${participants}人`;
       $("sState").textContent = q.closed ? "締め切りました" : "受付中";
       $("sState").className = q.closed ? "closed" : "open";
-      renderBars($("sBars"), q, tally);
+      const blind = state.hideTally && !state.tallyShown;
+      renderBars($("sBars"), q, tally, { blind });
+      $("cTally").hidden = !state.hideTally;
+      $("cTally").textContent = blind ? "集計を表示する" : "集計を隠す";
+      $("cTally").classList.toggle("primary", blind);
       $("cClose").textContent = q.closed ? "投票を再開する" : "投票を締め切る";
       $("cReveal").textContent = q.revealed ? "参加者の画面から結果を隠す" : "参加者の画面にも結果を出す";
       $("cPrev").disabled = idx <= 0;
@@ -310,6 +318,7 @@
     }
 
     function renderPresenter() {
+      $("hideTally").checked = state.hideTally;
       renderQuestionList();
       renderScreen();
     }
@@ -326,6 +335,14 @@
     $("cWait").addEventListener("click", () => send({ type: "show", id: "" }));
     $("cClose").addEventListener("click", () => {
       const q = currentQ(); if (q) send({ type: "setClosed", id: q.id, value: !q.closed });
+    });
+    $("hideTally").addEventListener("change", (e) => {
+      // 送れなかったときは、サーバー側の設定に表示を戻す
+      if (!send({ type: "setHideTally", value: e.target.checked })) e.target.checked = state.hideTally;
+      e.target.blur(); // F や ← → のキー操作が続けて効くように
+    });
+    $("cTally").addEventListener("click", () => {
+      const q = currentQ(); if (q) send({ type: "setTallyShown", id: q.id, value: !state.tallyShown });
     });
     $("cReveal").addEventListener("click", () => {
       const q = currentQ(); if (q) send({ type: "setRevealed", id: q.id, value: !q.revealed });
