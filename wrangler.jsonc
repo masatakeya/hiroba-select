@@ -11,5 +11,12 @@
   "durable_objects": {
     "bindings": [{ "name": "POLL", "class_name": "Poll" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Poll"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Poll"] }],
+  // main 以外のブランチで動くプレビュー用の設定。
+  // Durable Object はプレビューごとに別の保存領域が自動で作られるため、本番の部屋には影響しない。
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "POLL", "class_name": "Poll" }]
+    }
+  }
 }
