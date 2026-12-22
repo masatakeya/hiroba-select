@@ -18,11 +18,11 @@ function cleanTitle(body) {
   return String(body?.title ?? "").trim().slice(0, 80) || "無題の投票";
 }
 
-// 新しい部屋を作る。questions を渡すと、その問いが入った状態で始まる
-async function createPoll(env, title, questions = []) {
+// 新しい部屋を作る。source（複製元の問いと設定）を渡すと、それが入った状態で始まる
+async function createPoll(env, title, source = {}) {
   const id = randomId(8);
   const adminKey = randomId(24);
-  await pollStub(env, id).init(title, adminKey, questions);
+  await pollStub(env, id).init(title, adminKey, source);
   return Response.json({ id, adminKey, title });
 }
 
@@ -36,13 +36,13 @@ export default {
       return createPoll(env, cleanTitle(body));
     }
 
-    // 部屋を複製する（講師の鍵が必要。問いだけを写し、票は写さない）
+    // 部屋を複製する（講師の鍵が必要。問いと設定だけを写し、票は写さない）
     let m = url.pathname.match(/^\/api\/polls\/([a-z0-9]{6,20})\/duplicate$/);
     if (m && request.method === "POST") {
-      const source = await pollStub(env, m[1]).questionsForCopy(request.headers.get("X-Admin-Key"));
+      const source = await pollStub(env, m[1]).contentForCopy(request.headers.get("X-Admin-Key"));
       if (source.status !== 200) return new Response("複製できません", { status: source.status });
       const body = await request.json().catch(() => ({}));
-      return createPoll(env, cleanTitle(body), source.questions);
+      return createPoll(env, cleanTitle(body), source);
     }
 
     // 参加用リンクのQRコード（SVG）

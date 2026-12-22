@@ -40,24 +40,26 @@ export class Poll extends DurableObject {
   }
 
   // Workerから呼ばれる（RPC）
-  async init(title, adminKey, questions = []) {
+  async init(title, adminKey, { questions = [], hideTally = false } = {}) {
     if (this.getMeta("createdAt")) return false;
     const now = Date.now();
     this.setMeta("title", title);
     this.setMeta("adminKey", adminKey);
     this.setMeta("createdAt", now);
     this.setMeta("current", "");
+    this.setMeta("hideTally", hideTally ? "1" : "");
     questions.forEach((q, i) => this.insertQuestion(q, i + 1));
     await this.ctx.storage.setAlarm(now + RETENTION_DAYS * 86400000);
     return true;
   }
 
-  // Workerから呼ばれる（RPC）。複製用に、票や締切・公開の状態を除いた問いを返す
-  questionsForCopy(key) {
+  // Workerから呼ばれる（RPC）。複製用に、票や締切・公開の状態を除いた問いと、部屋の設定を返す
+  contentForCopy(key) {
     if (!this.getMeta("createdAt")) return { status: 404 };
     if (key !== this.getMeta("adminKey")) return { status: 403 };
     return {
       status: 200,
+      hideTally: Boolean(this.getMeta("hideTally")),
       questions: this.listQuestions().map(({ text, options, multi }) => ({ text, options, multi })),
     };
   }
@@ -118,6 +120,8 @@ export class Poll extends DurableObject {
       const questions = this.listQuestions();
       return {
         type: "state", poll: this.info(), isAdmin: true, current, questions,
+        // hideTally：講師の画面で投票中は集計を隠す設定。tallyShown：今の問いの集計を出したか
+        hideTally: Boolean(this.getMeta("hideTally")), tallyShown: Boolean(this.getMeta("tallyShown")),
         tallies: Object.fromEntries(questions.map((q) => [q.id, this.tally(q)])),
       };
     }
@@ -277,6 +281,20 @@ export class Poll extends DurableObject {
       const id = String(msg.id ?? "");
       if (id && !this.getQuestion(id)) return;
       this.setMeta("current", id);
+      this.setMeta("tallyShown", "");
+      return this.broadcastState();
+    }
+
+    if (msg.type === "setHideTally") {
+      this.setMeta("hideTally", msg.value ? "1" : "");
+      this.setMeta("tallyShown", "");
+      return this.broadcastState();
+    }
+
+    if (msg.type === "setTallyShown") {
+      // 別の端末で問いが切り替わった直後に、次の問いの集計を出してしまわないように確かめる
+      if (msg.id !== this.currentId()) return;
+      this.setMeta("tallyShown", msg.value ? "1" : "");
       return this.broadcastState();
     }
 
@@ -293,6 +311,8 @@ export class Poll extends DurableObject {
       if (!q) return;
       this.sql.exec("DELETE FROM votes WHERE qid = ?", q.id);
       this.sql.exec("UPDATE questions SET closed = 0, revealed = 0 WHERE id = ?", q.id);
+      // 投票をやり直すので、集計も隠した状態に戻す
+      if (q.id === this.currentId()) this.setMeta("tallyShown", "");
       return this.broadcastState();
     }
   }

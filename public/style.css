@@ -234,6 +234,8 @@ button.danger { color: #b3261e; }
 .bar-fill { height: 100%; background: var(--accent); border-radius: 6px; transition: width 0.4s ease; min-width: 2px; }
 .bar.mine .bar-label { font-weight: bold; }
 .bar.mine .bar-label::after { content: "（あなた）"; font-weight: normal; color: var(--muted); font-size: 0.85em; }
+.bars.blind .bar { grid-template-columns: 1fr; }
+.bars.blind .bar-label { padding: 0.5em 0.8em; background: #ebe7dd; border-radius: 6px; }
 .bar-num { min-width: 5.5em; text-align: right; white-space: nowrap; }
 .bar-num b { font-size: 1.15em; margin-right: 6px; }
 .bar-num span { color: var(--muted); font-size: 0.9em; }
@@ -241,6 +243,7 @@ button.danger { color: #b3261e; }
 /* 講師 */
 .presenter { display: grid; grid-template-columns: 340px 1fr; min-height: calc(100vh - 58px); }
 .qpanel { border-right: 1px solid var(--line); background: var(--surface); padding: 16px; overflow-y: auto; }
+.hide-tally { font-size: 0.9em; margin: 0 0 12px; }
 .qpanel h2 { font-size: 1rem; margin: 0 0 10px; }
 .qlist { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
 .qitem { border: 1px solid var(--line); border-radius: 10px; padding: 10px; }

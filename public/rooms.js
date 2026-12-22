@@ -14,7 +14,7 @@ function rememberRoom({ id, adminKey, title }) {
 async function duplicateRoom(id, title, adminKey, button) {
   const suffix = " のコピー";
   const name = prompt(
-    "新しい部屋の名前を入れてください。\n問いと選択肢を引き継ぎます。票は引き継ぎません。",
+    "新しい部屋の名前を入れてください。\n問いと設定を引き継ぎます。票は引き継ぎません。",
     title.slice(0, 80 - suffix.length) + suffix,
   );
   if (name === null) return;
